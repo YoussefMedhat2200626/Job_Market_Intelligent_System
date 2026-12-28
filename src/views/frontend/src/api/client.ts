@@ -73,41 +73,7 @@ apiClient.interceptors.request.use(async (config) => {
   }
 
   if (url.startsWith("/api/chat") && config.method === "post") {
-    const body = typeof config.data === "string" ? JSON.parse(config.data) : (config.data || {});
-    const message = String(body.message || "").trim();
-    let topSkills: string[] = ["Python", "SQL", "Docker", "React", "TypeScript", "AWS"];
-    let totalJobs = 863;
-    try {
-      const res = await fetch("/data/insights.json");
-      const insights = await res.json();
-      if (insights?.dashboard?.top_skills?.length) {
-        topSkills = insights.dashboard.top_skills.slice(0, 6).map((s: any) => s.skill);
-      }
-      if (insights?.dashboard?.total_jobs) {
-        totalJobs = insights.dashboard.total_jobs;
-      }
-    } catch {
-      // keep defaults
-    }
-
-    const reply = [
-      `### Study Plan Assistant (${totalJobs.toLocaleString()} job postings analyzed)`,
-      message ? `I received your message: **"${message}"**` : "",
-      `Based on the highest-demand skills across our dataset, here is a focused 4-week roadmap:`,
-      `- **Week 1:** Core fundamentals in **${topSkills[0]}** & **${topSkills[1]}**`,
-      `- **Week 2:** Build a small API or analytics project using **${topSkills[2]}** & **${topSkills[3]}**`,
-      `- **Week 3:** Practice deployment, testing, and workflows with **${topSkills[4]}** & **${topSkills[5]}**`,
-      `- **Week 4:** Polish your portfolio project and tailor it to target roles in the **Jobs** tab.`,
-      `\n*Tip: Set \`GOOGLE_API_KEY\` or \`VITE_API_URL\` on Vercel to enable live Gemini-powered responses.*`,
-    ].filter(Boolean).join("\n");
-
-    config.adapter = async () => ({
-      data: { role: "assistant", content: reply },
-      status: 200,
-      statusText: "OK",
-      headers: {},
-      config,
-    });
+    // Allow live Hugging Face serverless function (/api/chat) to handle the request
     return config;
   }
 
