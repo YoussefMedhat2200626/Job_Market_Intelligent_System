@@ -4,15 +4,14 @@ import os
 import urllib.error
 import urllib.request
 
-HF_API_URL = "https://router.huggingface.co/v1/chat/completions"
-DEFAULT_HF_MODEL = os.getenv("HF_MODEL", "meta-llama/Llama-3.1-8B-Instruct")
+GEMINI_MODEL = os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 
 
 class handler(BaseHTTPRequestHandler):
     def do_POST(self):
-        hf_token = os.getenv("HF_TOKEN") or os.getenv("HUGGINGFACEHUB_API_TOKEN")
-        if not hf_token:
-            self._send_json(500, {"detail": "Missing HF_TOKEN environment variable"})
+        api_key = os.getenv("GOOGLE_API_KEY") or os.getenv("GEMINI_API_KEY")
+        if not api_key:
+            self._send_json(500, {"detail": "Missing GOOGLE_API_KEY environment variable"})
             return
 
         content_len = int(self.headers.get("Content-Length", 0))
@@ -28,36 +27,34 @@ class handler(BaseHTTPRequestHandler):
             self._send_json(400, {"detail": "Message is required"})
             return
 
+        url = (
+            f"https://generativelanguage.googleapis.com/v1beta/models/"
+            f"{GEMINI_MODEL}:generateContent?key={api_key}"
+        )
+        prompt = (
+            "You are the AI Study Plan Agent for the Job Market Intelligent System, "
+            "a big-data platform analyzing Wuzzuf and LinkedIn job postings to help university students "
+            "and graduates choose what skills to study in each major, understand related skill stacks, "
+            "and prepare for high-demand careers.\n\n"
+            f"Student request: {message}\n\n"
+            "Provide a concise, practical, week-by-week study plan formatted in Markdown with clear headings and bullet points."
+        )
         payload = {
-            "model": DEFAULT_HF_MODEL,
-            "messages": [
-                {
-                    "role": "system",
-                    "content": (
-                        "You are an expert career and study plan advisor for tech and data jobs. "
-                        "Provide concise, actionable, encouraging answers formatted in Markdown."
-                    ),
-                },
-                {"role": "user", "content": message},
-            ],
-            "max_tokens": 600,
-            "temperature": 0.7,
+            "contents": [{"parts": [{"text": prompt}]}],
+            "generationConfig": {"temperature": 0.7, "maxOutputTokens": 700},
         }
 
         req = urllib.request.Request(
-            HF_API_URL,
+            url,
             data=json.dumps(payload).encode("utf-8"),
-            headers={
-                "Authorization": f"Bearer {hf_token}",
-                "Content-Type": "application/json",
-            },
+            headers={"Content-Type": "application/json"},
             method="POST",
         )
 
         try:
             with urllib.request.urlopen(req, timeout=30) as resp:
                 data = json.loads(resp.read().decode("utf-8"))
-            content = data["choices"][0]["message"]["content"]
+            content = data["candidates"][0]["content"]["parts"][0]["text"]
             self._send_json(200, {"role": "assistant", "content": content})
         except urllib.error.HTTPError as e:
             detail = e.read().decode("utf-8", errors="ignore")

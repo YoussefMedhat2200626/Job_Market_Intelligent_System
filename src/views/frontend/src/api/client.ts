@@ -289,6 +289,31 @@ apiClient.interceptors.request.use(async (config) => {
   if (url.startsWith("/api/chat") && config.method === "post") {
     const body = typeof config.data === "string" ? JSON.parse(config.data) : (config.data || {});
     const message = String(body.message || "").trim();
+
+    // Try live free Google Gemini endpoint (/api/chat) first; fall back seamlessly to dataset study-plan engine
+    try {
+      const liveRes = await fetch("/api/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ message }),
+      });
+      if (liveRes.ok) {
+        const liveData = await liveRes.json();
+        if (liveData?.content) {
+          config.adapter = async () => ({
+            data: { role: "assistant", content: liveData.content },
+            status: 200,
+            statusText: "OK",
+            headers: {},
+            config,
+          });
+          return config;
+        }
+      }
+    } catch {
+      // Fall back to local dataset Study Plan engine
+    }
+
     const q = message.toLowerCase();
 
     const jobs = await loadJobs();
