@@ -8,6 +8,108 @@ export const apiClient = axios.create({
   headers: { "Content-Type": "application/json" },
 });
 
+let cachedJobs: any[] | null = null;
+let cachedInsights: any | null = null;
+
+async function loadJobs(): Promise<any[]> {
+  if (!cachedJobs) {
+    const res = await fetch("/data/jobs.json");
+    cachedJobs = await res.json();
+  }
+  return cachedJobs || [];
+}
+
+async function loadInsights(): Promise<any> {
+  if (!cachedInsights) {
+    const res = await fetch("/data/insights.json");
+    cachedInsights = await res.json();
+  }
+  return cachedInsights || {};
+}
+
+function computeSkillClustering(jobs: any[], minFreq: number, category?: string) {
+  const filteredJobs = category
+    ? jobs.filter((j) => String(j.category || "").toLowerCase() === category.toLowerCase())
+    : jobs;
+
+  const skillCounts: Record<string, number> = {};
+  const jobSkillSets: string[][] = [];
+
+  for (const j of filteredJobs) {
+    const unique = Array.from(
+      new Set(
+        ((j.normalized_skills as string[]) || [])
+          .filter((s) => typeof s === "string" && s.trim().length > 0)
+      )
+    ).sort();
+    jobSkillSets.push(unique);
+    for (const s of unique) {
+      skillCounts[s] = (skillCounts[s] || 0) + 1;
+    }
+  }
+
+  const topSkills = Object.entries(skillCounts)
+    .filter(([, c]) => c >= minFreq)
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, 20)
+    .map(([s]) => s);
+
+  const topSet = new Set(topSkills);
+  const cooc: Record<string, Record<string, number>> = {};
+  for (const s of topSkills) cooc[s] = {};
+
+  for (const sk of jobSkillSets) {
+    const present = sk.filter((s) => topSet.has(s));
+    for (let i = 0; i < present.length; i++) {
+      for (let j = i + 1; j < present.length; j++) {
+        const a = present[i];
+        const b = present[j];
+        cooc[a][b] = (cooc[a][b] || 0) + 1;
+        cooc[b][a] = (cooc[b][a] || 0) + 1;
+      }
+    }
+  }
+
+  const heatmap = topSkills.map((s1) =>
+    topSkills.map((s2) => (s1 === s2 ? skillCounts[s1] : cooc[s1][s2] || 0))
+  );
+
+  const visited = new Set<string>();
+  const clusters: Array<{ name: string; skills: string[]; strength: number }> = [];
+  for (const s1 of topSkills) {
+    if (visited.has(s1)) continue;
+    const group = [s1];
+    visited.add(s1);
+    const pairs = topSkills
+      .filter((s2) => !visited.has(s2) && (cooc[s1][s2] || 0) >= 2)
+      .map((s2) => ({ s2, cnt: cooc[s1][s2] || 0 }))
+      .sort((a, b) => b.cnt - a.cnt)
+      .slice(0, 4);
+
+    let totalStr = 0;
+    for (const p of pairs) {
+      group.push(p.s2);
+      visited.add(p.s2);
+      totalStr += p.cnt;
+    }
+    if (group.length >= 2) {
+      clusters.push({
+        name: `${group[0]} & ${group[1]} Stack`,
+        skills: group,
+        strength: Math.round((totalStr / (group.length - 1)) * 10) / 10,
+      });
+    }
+  }
+
+  return {
+    skills: topSkills,
+    heatmap,
+    clusters,
+    job_count: filteredJobs.length,
+    unique_skill_count: Object.keys(skillCounts).length,
+  };
+}
+
 // Fallback to local static JSON only when no live backend URL (VITE_API_URL) is configured
 apiClient.interceptors.request.use(async (config) => {
   if (API_BASE_URL) {
@@ -17,29 +119,60 @@ apiClient.interceptors.request.use(async (config) => {
   const url = config.url || "";
 
   if (url.startsWith("/api/jobs") && config.method === "get") {
-    const res = await fetch("/data/jobs.json");
-    const jobs = await res.json();
+    const jobs = await loadJobs();
 
-    const match = url.match(/\/api\/jobs\/(.+)/);
+    const match = url.match(/^\/api\/jobs\/([^?]+)/);
     if (match) {
-      const jobId = match[1];
-      const job = jobs.find((j: any) => j._id === jobId);
+      const jobId = decodeURIComponent(match[1]);
+      const job = jobs.find((j: any) => j.id === jobId || j._id === jobId);
       config.adapter = async () => ({
         data: job,
-        status: 200,
-        statusText: "OK",
+        status: job ? 200 : 404,
+        statusText: job ? "OK" : "Not Found",
         headers: {},
         config,
       });
       return config;
     }
 
+    const params = config.params || {};
+    const search = String(params.search || "").trim().toLowerCase();
+    const company = String(params.company || "").trim().toLowerCase();
+    const location = String(params.location || "").trim().toLowerCase();
+    const skill = String(params.skill || "").trim().toLowerCase();
+    const seniority = String(params.seniority || "").trim().toLowerCase();
+    const category = String(params.category || "").trim().toLowerCase();
+    const page = Math.max(1, Number(params.page || 1));
+    const perPage = Math.max(1, Math.min(100, Number(params.per_page || 20)));
+
+    const filtered = jobs.filter((j: any) => {
+      if (company && !String(j.company || "").toLowerCase().includes(company)) return false;
+      if (location && !String(j.location || "").toLowerCase().includes(location)) return false;
+      if (seniority && String(j.seniority || "").toLowerCase() !== seniority) return false;
+      if (category && String(j.category || "").toLowerCase() !== category) return false;
+      if (skill) {
+        const skills = ((j.normalized_skills as string[]) || []).map((s) => s.toLowerCase());
+        if (!skills.some((s) => s.includes(skill))) return false;
+      }
+      if (search) {
+        const hay = `${j.title || ""} ${j.company || ""} ${j.location || ""} ${((j.normalized_skills as string[]) || []).join(" ")}`.toLowerCase();
+        if (!hay.includes(search)) return false;
+      }
+      return true;
+    });
+
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / perPage));
+    const start = (page - 1) * perPage;
+    const pageJobs = filtered.slice(start, start + perPage);
+
     config.adapter = async () => ({
       data: {
-        jobs,
-        total: jobs.length,
-        page: 1,
-        pages: 1,
+        jobs: pageJobs,
+        total,
+        page,
+        per_page: perPage,
+        total_pages: totalPages,
       },
       status: 200,
       statusText: "OK",
@@ -50,14 +183,29 @@ apiClient.interceptors.request.use(async (config) => {
   }
 
   if (url.startsWith("/api/insights") && config.method === "get") {
-    const res = await fetch("/data/insights.json");
-    const insights = await res.json();
+    const insights = await loadInsights();
+
+    if (url.includes("/skill-clustering")) {
+      const qs = url.includes("?") ? url.split("?")[1] : "";
+      const sp = new URLSearchParams(qs);
+      const minFreq = Number(sp.get("min_skill_frequency") || 3);
+      const cat = sp.get("category") || undefined;
+      const jobs = await loadJobs();
+      const responseData = computeSkillClustering(jobs, minFreq, cat);
+      config.adapter = async () => ({
+        data: responseData,
+        status: 200,
+        statusText: "OK",
+        headers: {},
+        config,
+      });
+      return config;
+    }
 
     let responseData = {};
     if (url.includes("/dashboard")) responseData = insights.dashboard;
     else if (url.includes("/skill-graph")) responseData = insights.skill_graph;
     else if (url.includes("/salary-intelligence")) responseData = insights.salary_intelligence;
-    else if (url.includes("/skill-clustering")) responseData = insights.clustering;
     else if (url.includes("/company-hiring-patterns")) responseData = insights.company_patterns;
     else if (url.includes("/company-skill-matrix")) responseData = insights.company_skills;
     else if (url.includes("/category-hiring-trends")) responseData = insights.category_trends;
@@ -77,24 +225,16 @@ apiClient.interceptors.request.use(async (config) => {
     const message = String(body.message || "").trim();
     const q = message.toLowerCase();
 
-    let jobs: any[] = [];
-    let topSkills: string[] = ["Python", "SQL", "Docker", "React", "TypeScript", "AWS"];
-    try {
-      const [jobsRes, insightsRes] = await Promise.all([
-        fetch("/data/jobs.json"),
-        fetch("/data/insights.json"),
-      ]);
-      jobs = await jobsRes.json();
-      const insights = await insightsRes.json();
-      if (insights?.dashboard?.top_skills?.length) {
-        topSkills = insights.dashboard.top_skills.map((s: any) => s.skill);
-      }
-    } catch {
-      // keep defaults
-    }
+    const jobs = await loadJobs();
+    const insights = await loadInsights();
+    const topSkills: string[] = insights?.dashboard?.top_skills?.map((s: any) => s.skill) || [
+      "Git", "Python", "SQL", "JavaScript", "React", "Docker",
+    ];
 
-    // Match relevant jobs from the real 863-job dataset based on user query
-    const keywords = q.split(/\s+/).filter((w) => w.length > 2 && !["the", "for", "and", "how", "what", "want", "plan", "study", "roadmap", "learn", "job", "jobs"].includes(w));
+    const keywords = q
+      .split(/\s+/)
+      .filter((w) => w.length > 2 && !["the", "for", "and", "how", "what", "want", "plan", "study", "roadmap", "learn", "job", "jobs"].includes(w));
+
     const matched = keywords.length
       ? jobs.filter((j) => {
           const hay = `${j.title || ""} ${j.category || ""} ${(j.normalized_skills || []).join(" ")}`.toLowerCase();
@@ -107,9 +247,7 @@ apiClient.interceptors.request.use(async (config) => {
     const companyCounts: Record<string, number> = {};
     for (const j of pool) {
       for (const s of j.normalized_skills || []) {
-        if (typeof s === "string" && s.trim()) {
-          skillCounts[s] = (skillCounts[s] || 0) + 1;
-        }
+        if (typeof s === "string" && s.trim()) skillCounts[s] = (skillCounts[s] || 0) + 1;
       }
       if (j.company && j.company !== "Unknown") {
         companyCounts[j.company] = (companyCounts[j.company] || 0) + 1;
@@ -125,7 +263,6 @@ apiClient.interceptors.request.use(async (config) => {
       .slice(0, 6)
       .map(([s]) => s);
     const chosenSkills = plainSkills.length >= 4 ? plainSkills : topSkills.slice(0, 6);
-
     const topCompanies = Object.entries(companyCounts)
       .sort((a, b) => b[1] - a[1])
       .slice(0, 5)
