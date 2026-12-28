@@ -8,7 +8,7 @@ from pydantic import BaseModel
 app = FastAPI()
 
 HF_API_URL = "https://router.huggingface.co/v1/chat/completions"
-DEFAULT_HF_MODEL = os.getenv("HF_MODEL", "Qwen/Qwen2.5-7B-Instruct")
+DEFAULT_HF_MODEL = os.getenv("HF_MODEL", "meta-llama/Llama-3.1-8B-Instruct")
 
 
 class ChatRequest(BaseModel):
