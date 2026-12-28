@@ -7,8 +7,8 @@ from pathlib import Path
 # Add project root to sys.path
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-os.environ["MONGODB_URI"] = "mongodb://localhost:27017"
-os.environ["MONGODB_DB_NAME"] = "job_board_intelligence"
+os.environ.setdefault("MONGODB_URI", "mongodb://localhost:27017")
+os.environ.setdefault("MONGODB_DB_NAME", "job_board_intelligence")
 
 from src.models.database import connect_db, close_db
 from src.controllers.scraper_controller import enqueue_scrape, run_scrape

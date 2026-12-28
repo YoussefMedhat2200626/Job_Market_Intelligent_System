@@ -1,13 +1,19 @@
 import axios from "axios";
 
+const API_BASE_URL = (import.meta as any).env.VITE_API_URL || "";
+
 export const apiClient = axios.create({
-  baseURL: (import.meta as any).env.VITE_API_URL || "",
+  baseURL: API_BASE_URL,
   timeout: 30000,
   headers: { "Content-Type": "application/json" },
 });
 
-// Jamstack Interceptor: Reroute /api calls to local JSON files
+// Fallback to local static JSON only when no live backend URL (VITE_API_URL) is configured
 apiClient.interceptors.request.use(async (config) => {
+  if (API_BASE_URL) {
+    return config;
+  }
+
   const url = config.url || "";
   
   if (url.startsWith("/api/jobs") && config.method === "get") {

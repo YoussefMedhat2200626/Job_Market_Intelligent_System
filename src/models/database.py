@@ -19,7 +19,11 @@ async def connect_db() -> None:
     """
     global _client, _db
     settings = get_settings()
-    _client = AsyncIOMotorClient(settings.mongodb_uri)
+    _client = AsyncIOMotorClient(
+        settings.mongodb_uri,
+        serverSelectionTimeoutMS=5000,
+    )
+    await _client.admin.command("ping")
     _db = _client[settings.mongodb_db_name]
     await _create_indexes()
 

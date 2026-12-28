@@ -34,12 +34,6 @@ jobs:
       - name: Run Scraper and AI Analytics
         env:
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
-          MONGODB_URI: "mongodb://localhost:27017"
+          MONGODB_URI: ${{ secrets.MONGODB_URI || 'mongodb://localhost:27017' }}
         run: |
           python scripts/update_data.py
-
-      - name: Commit and push JSON data
-        uses: stefanzweifel/git-auto-commit-action@v5
-        with:
-          commit_message: "Automated data update [skip ci]"
-          file_pattern: "src/views/frontend/public/data/*.json"
