@@ -12,7 +12,7 @@ const COLORS = ["hsl(221, 83%, 53%)", "hsl(160, 60%, 45%)", "hsl(340, 75%, 55%)"
 
 export function ComparePage() {
   const { data, isLoading } = useDashboard();
-  const [selected, setSelected] = useState<string[]>([]);
+  const [selected, setSelected] = useState<string[]>(["Python", "SQL", "React"]);
   const [search, setSearch] = useState("");
 
   const allSkills = data?.top_skills || [];
@@ -114,6 +114,24 @@ export function ComparePage() {
             )}
           </div>
         )}
+      </div>
+
+      {/* Quick-pick Computer Engineering skills */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-medium text-[hsl(var(--muted-foreground))]">Quick compare:</span>
+        {allSkills
+          .filter((s) => !selected.includes(s.skill))
+          .slice(0, 8)
+          .map((s) => (
+            <button
+              key={s.skill}
+              disabled={selected.length >= 3}
+              onClick={() => addSkill(s.skill)}
+              className="rounded-full border border-[hsl(var(--border))] bg-[hsl(var(--card))] px-2.5 py-1 text-xs text-[hsl(var(--muted-foreground))] hover:border-[hsl(var(--primary))] hover:text-[hsl(var(--foreground))] disabled:opacity-40 transition-colors"
+            >
+              + {s.skill}
+            </button>
+          ))}
       </div>
 
       {/* Comparison Panels */}
