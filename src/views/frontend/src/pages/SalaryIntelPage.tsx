@@ -30,7 +30,7 @@ export function SalaryIntelPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">Salary Staticstics</h1>
+        <h1 className="text-2xl font-bold">Salary Statistics</h1>
       </div>
 
       <div className="flex flex-wrap gap-3">

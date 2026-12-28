@@ -44,19 +44,25 @@ export const SkillHeatmap: React.FC<SkillHeatmapProps> = ({
   }, [heatmapData]);
 
   const getColor = (value: number): string => {
-    if (value === 0) return 'hsl(var(--muted))';
-    if (maxValue <= 0) return 'hsl(var(--muted))';
+    if (value === 0 || maxValue <= 0) return 'hsl(var(--muted) / 0.45)';
     const intensity = value / maxValue;
 
-    if (intensity < 0.25) return 'hsl(142 55% 85%)';
-    if (intensity < 0.5) return 'hsl(142 55% 70%)';
-    if (intensity < 0.75) return 'hsl(142 55% 55%)';
-    if (intensity < 0.9) return 'hsl(142 60% 42%)';
-    return 'hsl(142 65% 32%)';
+    if (intensity < 0.25) return '#164e63';
+    if (intensity < 0.5) return '#0e7490';
+    if (intensity < 0.75) return '#059669';
+    if (intensity < 0.9) return '#10b981';
+    return '#22c55e';
   };
 
-  const topPadding = 120;
-  const leftPadding = 200;
+  const getTextColor = (value: number): string => {
+    if (maxValue > 0 && value / maxValue >= 0.9) return '#052e16';
+    return '#f8fafc';
+  };
+
+  const fmtSkill = (s: string) => (s.length > 18 ? `${s.slice(0, 17)}…` : s);
+
+  const topPadding = 155;
+  const leftPadding = 190;
   const gridSize = displaySkills.length * cellSize;
 
   if (!displaySkills.length || !displayHeatmap.length) {
@@ -101,7 +107,7 @@ export const SkillHeatmap: React.FC<SkillHeatmapProps> = ({
               className="text-xs fill-[hsl(var(--muted-foreground))]"
               style={{ fontSize: '11px' }}
             >
-              {skill}
+              {fmtSkill(skill)}
             </text>
             {/* Horizontal grid line */}
             <line
@@ -129,7 +135,7 @@ export const SkillHeatmap: React.FC<SkillHeatmapProps> = ({
                 transformOrigin: `${leftPadding + i * cellSize + cellSize / 2}px ${topPadding - 10}px`,
               }}
             >
-              {skill}
+              {fmtSkill(skill)}
             </text>
             {/* Vertical grid line */}
             <line
@@ -161,7 +167,8 @@ export const SkillHeatmap: React.FC<SkillHeatmapProps> = ({
                   x={leftPadding + j * cellSize + cellSize / 2}
                   y={topPadding + i * cellSize + cellSize / 2 + 3}
                   textAnchor="middle"
-                  className="text-xs font-semibold fill-[hsl(var(--foreground))]"
+                  fill={getTextColor(value)}
+                  className="text-xs font-semibold"
                   style={{ fontSize: cellSize < 25 ? '8px' : '10px' }}
                 >
                   {value}
@@ -178,11 +185,11 @@ export const SkillHeatmap: React.FC<SkillHeatmapProps> = ({
         <span className="text-sm font-medium text-[hsl(var(--foreground))]">Frequency:</span>
         <div className="flex gap-2">
           {[
-            { label: '0', color: 'hsl(var(--muted))' },
-            { label: 'Low', color: 'hsl(142 55% 85%)' },
-            { label: 'Medium', color: 'hsl(142 55% 70%)' },
-            { label: 'High', color: 'hsl(142 55% 55%)' },
-            { label: 'Very High', color: 'hsl(142 65% 32%)' },
+            { label: '0', color: 'hsl(var(--muted) / 0.45)' },
+            { label: 'Low', color: '#164e63' },
+            { label: 'Medium', color: '#0e7490' },
+            { label: 'High', color: '#059669' },
+            { label: 'Very High', color: '#22c55e' },
           ].map(({ label, color }) => (
             <div key={label} className="flex items-center gap-1">
               <div

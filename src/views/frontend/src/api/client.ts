@@ -202,10 +202,76 @@ apiClient.interceptors.request.use(async (config) => {
       return config;
     }
 
+    if (url.includes("/salary-intelligence")) {
+      const qs = url.includes("?") ? url.split("?")[1] : "";
+      const sp = new URLSearchParams(qs);
+      const cat = (sp.get("category") || (config.params?.category ?? "")).toString().trim().toLowerCase();
+      const sen = (sp.get("seniority") || (config.params?.seniority ?? "")).toString().trim().toLowerCase();
+      if (!cat && !sen) {
+        config.adapter = async () => ({
+          data: insights.salary_intelligence,
+          status: 200,
+          statusText: "OK",
+          headers: {},
+          config,
+        });
+        return config;
+      }
+      const jobs = await loadJobs();
+      const filtered = jobs.filter((j: any) => {
+        if (cat && String(j.category || "").toLowerCase() !== cat) return false;
+        if (sen && String(j.seniority || "").toLowerCase() !== sen) return false;
+        return typeof j.salary_estimate === "number" && j.salary_estimate > 0;
+      });
+      const sals = filtered.map((j: any) => j.salary_estimate as number).sort((a, b) => a - b);
+      const pct = (p: number) => (sals.length ? sals[Math.min(sals.length - 1, Math.round((sals.length - 1) * p))] : 0);
+      const minS = sals[0] || 0;
+      const maxS = sals[sals.length - 1] || 0;
+      const step = Math.max(2000, Math.round((maxS - minS) / 7 / 1000) * 1000 || 5000);
+      const dist: Array<{ range_start: number; count: number }> = [];
+      if (sals.length) {
+        for (let b = Math.floor(minS / step) * step; b <= maxS; b += step) {
+          const c = sals.filter((v) => v >= b && v < b + step).length;
+          if (c > 0) dist.push({ range_start: b, count: c });
+        }
+      }
+      const groups: Record<string, number[]> = {};
+      for (const j of filtered) {
+        const key = cat ? String(j.seniority || "mid").toLowerCase() : String(j.category || "other").toLowerCase();
+        (groups[key] ||= []).push(j.salary_estimate);
+      }
+      const role_comparisons = Object.entries(groups)
+        .map(([k, vals]) => ({
+          label: k.toUpperCase() === "AI" || k.toUpperCase() === "QA" ? k.toUpperCase() : k.charAt(0).toUpperCase() + k.slice(1),
+          category: k,
+          avg_salary: Math.round(vals.reduce((a, b) => a + b, 0) / vals.length),
+          count: vals.length,
+        }))
+        .sort((a, b) => b.avg_salary - a.avg_salary)
+        .slice(0, 12);
+
+      config.adapter = async () => ({
+        data: {
+          percentiles: { p25: pct(0.25), p50: pct(0.5), p75: pct(0.75), p90: pct(0.9) },
+          distribution: dist,
+          count: sals.length,
+          avg: sals.length ? Math.round(sals.reduce((a, b) => a + b, 0) / sals.length) : 0,
+          role_comparisons,
+          comparison_title: cat ? `${cat.toUpperCase()} Salary by Seniority` : "Average Salary by Category",
+          comparison_subtitle: `${sals.length} matching job postings`,
+          comparison_mode: cat ? "seniority" : "category",
+        },
+        status: 200,
+        statusText: "OK",
+        headers: {},
+        config,
+      });
+      return config;
+    }
+
     let responseData = {};
     if (url.includes("/dashboard")) responseData = insights.dashboard;
     else if (url.includes("/skill-graph")) responseData = insights.skill_graph;
-    else if (url.includes("/salary-intelligence")) responseData = insights.salary_intelligence;
     else if (url.includes("/company-hiring-patterns")) responseData = insights.company_patterns;
     else if (url.includes("/company-skill-matrix")) responseData = insights.company_skills;
     else if (url.includes("/category-hiring-trends")) responseData = insights.category_trends;
