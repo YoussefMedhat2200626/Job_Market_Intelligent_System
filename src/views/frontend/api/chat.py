@@ -27,7 +27,7 @@ async def chat_endpoint(request: ChatRequest):
         """
         
         response = model.generate_content(prompt)
-        return {"response": response.text}
+        return {"role": "assistant", "content": response.text}
         
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
