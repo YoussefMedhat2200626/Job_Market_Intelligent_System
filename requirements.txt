@@ -13,3 +13,4 @@ structlog==24.4.0
 scikit-learn
 numpy
 pandas
+browserforge

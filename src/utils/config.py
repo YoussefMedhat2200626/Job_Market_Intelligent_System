@@ -17,7 +17,7 @@ class Settings(BaseSettings):
     scrape_enrich_concurrency: int = 3
     scrape_pages_per_query: int = 3
 
-    model_config = {"env_file": ".env", "env_file_encoding": "utf-8"}
+    model_config = {"env_file": ".env", "env_file_encoding": "utf-8", "extra": "ignore"}
 
 
 @lru_cache
